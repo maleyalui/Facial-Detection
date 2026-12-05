@@ -15,6 +15,10 @@ def run_webcam(detector, camera_index=0, style="blur"):
 
     cap = cv2.VideoCapture(camera_index, backend)
 
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+    cap.set(cv2.CAP_PROP_FPS, 30)    
+
     if not cap.isOpened():
         print(f"[error] Could not open webcam #{camera_index}. Is it plugged in,"
               "enabled in Windows Privacy settings, or used by another app "
@@ -32,8 +36,29 @@ def run_webcam(detector, camera_index=0, style="blur"):
             if not ok:
                 print("[error] Lost connection to the webcam.")
                 break
+            
+            # Resize frame for faster face detection / Faster FPS
+            small = cv2.resize(frame, (320, 240))
 
-            faces = detector.detect(frame)
+            # Detect faces on smaller frame
+            small_faces = detector.detect(small)
+
+            # Scale coordinates back to original resolution
+            scale_x = frame.shape[1] / 320
+            scale_y = frame.shape[0] / 240
+
+
+            faces = [
+                (
+                    int(x * scale_x),
+                    int(y * scale_y),
+                    int(w * scale_x),
+                    int(h * scale_y),
+                    score
+                )
+                for x, y, w, h, score in small_faces
+            ]
+
             if blur_on:
                 frame = anonymize_faces(frame, faces, style)
             else:
@@ -58,7 +83,7 @@ def run_webcam(detector, camera_index=0, style="blur"):
                 path = config.OUTPUT_DIR / f"snapshot_{int(time.time())}.jpg"
                 cv2.imwrite(str(path), frame)
                 print(f"[ok] Saved {path}")
-            if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE):
+            if cv2.getWindowProperty(win, cv2.WND_PROP_VISIBLE) < 1:
                 break
     finally:
             cap.release()
